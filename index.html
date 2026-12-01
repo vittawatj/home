@@ -22,6 +22,9 @@
   table{width:100%;border-collapse:collapse;font-size:12px}
   td{padding:2px 0} td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
   .note{font-size:11px;color:#6a5a2a;background:#fff6d8;border-radius:7px;padding:7px 9px;margin-top:10px}
+  #zoomBar{position:fixed;right:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.9);border-radius:12px;padding:8px 6px;box-shadow:0 3px 12px rgba(0,0,0,.18);z-index:6}
+  #zoomBar button{width:36px;height:36px;font-size:20px;font-weight:700;padding:0;line-height:1}
+  #zRange{writing-mode:vertical-lr;direction:rtl;width:22px;height:160px;margin:0;cursor:pointer}
   #hint{position:fixed;right:12px;bottom:10px;background:rgba(255,255,255,.85);border-radius:8px;padding:6px 10px;font-size:12px}
   #hide{position:fixed;top:12px;left:310px;z-index:5}
   .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
@@ -112,7 +115,8 @@
 
   <div class="note">ตัวบ้านวาดตามแบบแปลนขนาดจริง ส่วนรั้ว สวน และต้นไม้จัดตามรูปถ่าย<br><b>ระยะถึงรั้วทุกด้านเป็นค่าประมาณจากรูป</b> — กรุณาวัดจริงแล้วเลื่อนแถบด้านบน</div>
 </div>
-<div id="hint">ลากเมาส์ = หมุน · ล้อเมาส์ = ซูม · คลิกขวาลาก = เลื่อน</div>
+<div id="zoomBar"><button id="zIn" title="ซูมเข้า">+</button><input id="zRange" type="range" min="0" max="1000" value="500" orient="vertical" aria-label="ระดับซูม"><button id="zOut" title="ซูมออก">−</button></div>
+<div id="hint">ลากเมาส์ = หมุน · ล้อเมาส์ / ปุ่ม +− ขวามือ = ซูม · คลิกขวาลาก = เลื่อน</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -135,7 +139,17 @@ scene.background = new THREE.Color(0xcfe3f1);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 800);
 const controls = new OrbitControls(camera, canvas);
 controls.maxPolarAngle = Math.PI/2 - 0.02;
-controls.minDistance = 0.6; controls.maxDistance = 90; controls.zoomSpeed = 0.8;   // กันซูมจนภาพหาย
+controls.minDistance = 0.6; controls.maxDistance = 90;   // กันซูมจนภาพหาย
+// ซูมเอง: ล้อเมาส์ 1 คลิก = ขยับไม่เกิน ~15% (บางเมาส์ส่งค่าหมุนมาใหญ่มาก ทำให้กระโดดสุดในคลิกเดียว)
+let zoomGoal = null;
+const zDist = ()=> camera.position.distanceTo(controls.target);
+const zoomBy = f => { zoomGoal = Math.min(controls.maxDistance, Math.max(controls.minDistance, (zoomGoal ?? zDist()) * f)); };
+window.addEventListener('wheel', e=>{ if(e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation();
+  let d = e.deltaY * (e.deltaMode===1 ? 33 : e.deltaMode===2 ? 400 : 1); d = Math.max(-100, Math.min(100, d));
+  zoomBy(Math.pow(1.0014, e.ctrlKey ? d*2 : d)); }, {capture:true, passive:false});
+function zoomStep(){ if(zoomGoal===null) return; const dir = camera.position.clone().sub(controls.target), cur = dir.length();
+  let nd = cur + (zoomGoal-cur)*.22; if(Math.abs(nd-zoomGoal) < .002){ nd = zoomGoal; zoomGoal = null; }
+  camera.position.copy(controls.target).add(dir.multiplyScalar(nd/cur)); }
 controls.enableDamping = true;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd5dacb, 1.7));
@@ -1097,6 +1111,11 @@ const showTheme = ()=>{ const t = THEMES[officeTheme]; $('tTheme').innerHTML = `
 document.querySelectorAll('#themeOpts button').forEach(b=> b.onclick = ()=>{ officeTheme = b.dataset.t; document.querySelectorAll('#themeOpts button').forEach(x=>x.classList.toggle('on', x===b)); showTheme(); if(opt!=='a3') document.querySelector('#opts [data-o=a3]').click(); else buildSite(); });
 document.querySelectorAll('#deskOpts button').forEach(b=> b.onclick = ()=>{ deskMode = b.dataset.d; document.querySelectorAll('#deskOpts button').forEach(x=>x.classList.toggle('on', x===b)); if(opt!=='a3') document.querySelector('#opts [data-o=a3]').click(); else buildSite(); });
 document.querySelectorAll('#opts button').forEach(b=> b.onclick = ()=>{ opt = b.dataset.o; document.querySelectorAll('#opts button').forEach(x=>x.classList.toggle('on', x===b)); buildSite(); });
+$('zIn').onclick = ()=> zoomBy(1/1.35); $('zOut').onclick = ()=> zoomBy(1.35);
+const zLog = d => Math.log(d/controls.minDistance)/Math.log(controls.maxDistance/controls.minDistance);
+let zDrag = false; $('zRange').addEventListener('pointerdown', ()=> zDrag = true); window.addEventListener('pointerup', ()=> zDrag = false);
+$('zRange').addEventListener('input', e=>{ zoomGoal = controls.minDistance*Math.pow(controls.maxDistance/controls.minDistance, 1 - e.target.value/1000); });
+window.syncZoomBar = ()=>{ if(!zDrag) $('zRange').value = Math.round((1 - zLog(zDist()))*1000); };
 $('hide').onclick = ()=> document.body.classList.toggle('nopanel');
 
 const ghostMat = std({color:0x9fb6c4, transparent:true, opacity:.16, depthWrite:false});
@@ -1126,7 +1145,7 @@ const views = {
   front: ()=>[[-1.5, 2.2, 11.7+P.F+13],[6, 2.6, 9]],
   garden:()=>[[(XW+10.65+P.E)/2-.3, 1.6, 11.7+P.F+P.G-2.2],[8, 2.8, 9.5]],
 };
-function setView(k){ if(['inside','tv','arch','desk','dine','sofa','office','officeT','officeB'].includes(k)) setMode('g');
+function setView(k){ zoomGoal = null; if(['inside','tv','arch','desk','dine','sofa','office','officeT','officeB'].includes(k)) setMode('g');
   if(['office','officeT','officeB'].includes(k) && opt!=='a3') document.querySelector('#opts [data-o=a3]').click(); const [p,t] = views[k](); camera.position.set(...p); controls.target.set(...t); controls.update(); }
 document.querySelectorAll('#views button').forEach(b=> b.onclick = ()=> setView(b.dataset.v));
 setView('over');
@@ -1143,7 +1162,7 @@ $('exp').onclick = ()=>{
 function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 window.__v = {camera, controls, setTheme:(t)=>document.querySelector(`#themeOpts [data-t=${t}]`).click()};
-renderer.setAnimationLoop(()=>{ controls.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(()=>{ zoomStep(); window.syncZoomBar && syncZoomBar(); controls.update(); renderer.render(scene, camera); });
 </script>
 </body>
 </html>
