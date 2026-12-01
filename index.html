@@ -132,9 +132,10 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfe3f1);
-const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 800);
 const controls = new OrbitControls(camera, canvas);
 controls.maxPolarAngle = Math.PI/2 - 0.02;
+controls.minDistance = 0.6; controls.maxDistance = 90; controls.zoomSpeed = 0.8;   // กันซูมจนภาพหาย
 controls.enableDamping = true;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd5dacb, 1.7));
